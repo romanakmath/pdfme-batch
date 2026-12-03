@@ -1,0 +1,75 @@
+{
+  "basePdf": { "width": 210, "height": 297, "padding": [10, 10, 10, 10] },
+  "schemas": [
+    [
+      {
+        "name": "invoice_number",
+        "type": "text",
+        "content": "",
+        "position": { "x": 20, "y": 20 },
+        "width": 160,
+        "height": 8,
+        "rotate": 0,
+        "alignment": "left",
+        "verticalAlignment": "top",
+        "fontSize": 12,
+        "fontName": "OpenSans",
+        "textFormat": "plain",
+        "lineHeight": 1,
+        "characterSpacing": 0,
+        "fontColor": "#000000"
+      },
+      {
+        "name": "invoice_date",
+        "type": "text",
+        "content": "",
+        "position": { "x": 20, "y": 32 },
+        "width": 160,
+        "height": 8,
+        "rotate": 0,
+        "alignment": "left",
+        "verticalAlignment": "top",
+        "fontSize": 12,
+        "fontName": "OpenSans",
+        "textFormat": "plain",
+        "lineHeight": 1,
+        "characterSpacing": 0,
+        "fontColor": "#000000"
+      },
+      {
+        "name": "client_name",
+        "type": "text",
+        "content": "",
+        "position": { "x": 20, "y": 44 },
+        "width": 160,
+        "height": 8,
+        "rotate": 0,
+        "alignment": "left",
+        "verticalAlignment": "top",
+        "fontSize": 12,
+        "fontName": "OpenSans",
+        "textFormat": "plain",
+        "lineHeight": 1,
+        "characterSpacing": 0,
+        "fontColor": "#000000"
+      },
+      {
+        "name": "amount_due",
+        "type": "text",
+        "content": "",
+        "position": { "x": 20, "y": 56 },
+        "width": 80,
+        "height": 10,
+        "rotate": 0,
+        "alignment": "left",
+        "verticalAlignment": "top",
+        "fontSize": 16,
+        "fontName": "OpenSans-Bold",
+        "textFormat": "plain",
+        "lineHeight": 1,
+        "characterSpacing": 0,
+        "fontColor": "#000000"
+      }
+    ]
+  ]
+}

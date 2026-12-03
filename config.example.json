@@ -1,0 +1,11 @@
+{
+  "template": "examples/template.json",
+  "output_dir": "out",
+  "auto_name": true,
+  "filename_field": "invoice_number",
+  "fallback_font": "OpenSans",
+  "fonts": {
+    "OpenSans": "fonts/OpenSans-Light.ttf",
+    "OpenSans-Bold": "fonts/OpenSans-Bold.ttf"
+  }
+}
