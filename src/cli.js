@@ -4,6 +4,8 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { findConfigPath, loadConfig } from "./config.js";
 import { UsageError, planBatch } from "./plan.js";
+import { parseCsv } from "./csv.js";
+import { parseMarkdownTable } from "./table.js";
 import { loadFonts, readBasePdf, renderPdf } from "./render.js";
 import { dataFields } from "./template.js";
 import { filenameFromInvoiceNumber } from "./names.js";
@@ -18,6 +20,7 @@ and there is no AI in the loop.
 
 Usage
   pdfme-batch batch invoices.csv [options]
+  pdfme-batch batch invoices.md [options]
   pdfme-batch create --set invoice_number=RE-2026-01-15-acme [options]
   pdfme-batch fields [options]
 
@@ -30,6 +33,7 @@ Options
   --no-auto-name          require a filename column instead
   --name-field <column>   column used by --auto-name (default: invoice_number)
   --skip-columns <list>   comma-separated CSV columns that are not fields
+  --skip-done             with a "status" column: skip rows marked done
   --delimiter <char>      CSV delimiter; default is sniffed (, or ;)
   --set field=value       one field, for "create" (repeatable; \\n is a newline)
   --combined <file>       also write one multi-page PDF for printing
@@ -45,6 +49,8 @@ Automatic names
 Empty cells
   An empty cell blanks that field. It does not keep sample text from the template.
   A literal \\n in a cell becomes a line break (or use a real newline inside quotes).
+  In a markdown file, <br> is a line break and \\| is a literal pipe. The first
+  table in the markdown file is used.
 `;
 
 function readUtf8(filePath) {
@@ -145,6 +151,7 @@ async function main(argv = process.argv.slice(2)) {
       "no-auto-name": { type: "boolean" },
       "name-field": { type: "string" },
       "skip-columns": { type: "string" },
+      "skip-done": { type: "boolean" },
       delimiter: { type: "string" },
       set: { type: "string", multiple: true },
       combined: { type: "string" },
@@ -215,17 +222,36 @@ async function main(argv = process.argv.slice(2)) {
     jobs = [{ rowNumber: 1, filename, inputs }];
   } else {
     const csvPath = positionals[1];
-    if (!csvPath) throw new UsageError("batch needs a CSV file: pdfme-batch batch invoices.csv");
+    if (!csvPath) throw new UsageError("batch needs a file: pdfme-batch batch invoices.csv");
     const absCsv = path.resolve(cwd, csvPath);
-    if (!fs.existsSync(absCsv)) throw new UsageError(`CSV was not found at ${absCsv}`);
-    jobs = planBatch({
-      csvText: readUtf8(absCsv),
+    if (!fs.existsSync(absCsv)) throw new UsageError(`Input file was not found at ${absCsv}`);
+    const text = readUtf8(absCsv);
+    let table;
+    try {
+      if (/\.(md|markdown)$/i.test(absCsv)) {
+        table = parseMarkdownTable(text);
+      } else {
+        table = parseCsv(text, values.delimiter);
+      }
+    } catch (e) {
+      throw new UsageError(e.message);
+    }
+    const plan = planBatch({
+      table,
       fieldNames: fields,
       autoName,
       filenameField,
       skipColumns,
-      delimiter: values.delimiter,
-    }).jobs;
+      skipDone: Boolean(values["skip-done"]),
+    });
+    jobs = plan.jobs;
+    for (const row of plan.skippedRows) {
+      console.log(`skip row ${row.rowNumber}  ${row.invoiceNumber} (done)`);
+    }
+    if (jobs.length === 0 && plan.skippedRows.length > 0) {
+      console.log(`all ${plan.skippedRows.length} row${plan.skippedRows.length === 1 ? "" : "s"} are marked done — nothing to create`);
+      return;
+    }
   }
 
   await writeJobs({

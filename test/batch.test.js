@@ -192,6 +192,87 @@ test("create writes one PDF named from the invoice number", () => {
   assert.match(text, /€50/);
 });
 
+test("--skip-done only creates rows that are not marked done", () => {
+  const dir = setup();
+  const csv = writeCsv(
+    dir,
+    "invoices.csv",
+    "invoice_number,amount_due,status\nRE-2026-01-15-acme,€50,done\nRE-2026-02-01-acme,€60,",
+  );
+  const result = run(dir, ["batch", csv, "--skip-done"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /skip row 2  RE-2026-01-15-acme \(done\)/);
+  assert.equal(fs.existsSync(path.join(dir, "out", "RE-2026-01-15-acme.pdf")), false);
+  assert.equal(fs.existsSync(path.join(dir, "out", "RE-2026-02-01-acme.pdf")), true);
+
+  const doneCsv = writeCsv(
+    dir,
+    "invoices.csv",
+    "invoice_number,amount_due,status\nRE-2026-01-15-acme,€50,done\nRE-2026-02-01-acme,€60,done",
+  );
+  const again = run(dir, ["batch", doneCsv, "--skip-done"]);
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /all 2 rows are marked done/);
+});
+
+test("a status column is allowed without --skip-columns and ignored without --skip-done", () => {
+  const dir = setup();
+  const csv = writeCsv(
+    dir,
+    "invoices.csv",
+    "invoice_number,amount_due,status\nRE-2026-01-15-acme,€50,todo\n",
+  );
+  const result = run(dir, ["batch", csv]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(path.join(dir, "out", "RE-2026-01-15-acme.pdf")), true);
+});
+
+test("a markdown master file works: <br> line breaks, status column, --skip-done", () => {
+  const dir = setup();
+  const md = [
+    "# Invoices",
+    "",
+    "| invoice_number | amount_due | note | status |",
+    "| --- | --- | --- | --- |",
+    "| RE-2026-01-15-acme | €50 | 56<br>Stunden | done |",
+    "| RE-2026-02-01-acme | €60 | pipe\\|here | |",
+    "",
+    "Some prose after the table that must be ignored.",
+  ].join("\n");
+  const file = writeCsv(dir, "invoices.md", md);
+  const result = run(dir, ["batch", file, "--skip-done"]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, /skip row 3  RE-2026-01-15-acme \(done\)/);
+  assert.equal(fs.existsSync(path.join(dir, "out", "RE-2026-01-15-acme.pdf")), false);
+  const pdf = path.join(dir, "out", "RE-2026-02-01-acme.pdf");
+  assert.equal(fs.existsSync(pdf), true);
+  const text = spawnSync("pdftotext", [pdf, "-"], { encoding: "utf8" }).stdout;
+  assert.match(text, /pipe\|here/);
+  assert.equal(fs.existsSync(path.join(dir, "out", "RE-2026-01-15-acme.pdf")), false);
+
+  // a <br> really is a line break
+  const md2 = [
+    "| invoice_number | note |",
+    "| --- | --- |",
+    "| RE-2026-03-01-acme | 3<br>Stunden |",
+  ].join("\n");
+  const file2 = writeCsv(dir, "invoices2.md", md2);
+  const result2 = run(dir, ["batch", file2]);
+  assert.equal(result2.status, 0, result2.stderr);
+  const text2 = spawnSync("pdftotext", [path.join(dir, "out", "RE-2026-03-01-acme.pdf"), "-"], { encoding: "utf8" }).stdout;
+  assert.match(text2, /3/);
+  assert.match(text2, /Stunden/);
+});
+
+test("a markdown table without a separator row is refused", () => {
+  const dir = setup();
+  const md = ["| invoice_number |", "| RE-2026-01-15-acme |"].join("\n");
+  const file = writeCsv(dir, "broken.md", md);
+  const result = run(dir, ["batch", file, "--dry-run"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /separator row/);
+});
+
 test("--combined writes one multi-page PDF as well as the named files", () => {
   const dir = setup();
   const csv = writeCsv(

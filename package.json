@@ -1,6 +1,6 @@
 {
   "name": "pdfme-batch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fill a pdfme PDF template from a CSV and write one print-ready PDF per row. Deterministic: values are copied exactly, with no AI in the loop.",
   "type": "module",
   "bin": {

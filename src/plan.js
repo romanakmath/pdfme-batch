@@ -1,4 +1,4 @@
-import { parseCsv, unescapeNewlines } from "./csv.js";
+import { unescapeNewlines } from "./csv.js";
 import { filenameFromInvoiceNumber } from "./names.js";
 
 export class UsageError extends Error {
@@ -10,24 +10,21 @@ export class UsageError extends Error {
 }
 
 /**
- * Decide output file names and the exact input object for each CSV row.
+ * Decide output file names and the exact input object for each row.
+ * `table` is { headers, records } from parseCsv or parseMarkdownTable.
  * Empty cells become "" so a template's sample content is never printed.
  * Cell text is copied as written, except a literal \n becomes a newline.
  */
-export function planBatch({ csvText, fieldNames, autoName, filenameField, skipColumns, delimiter }) {
+export function planBatch({ table, fieldNames, autoName, filenameField, skipColumns, skipDone }) {
   const errors = [];
-  let parsed;
-  try {
-    parsed = parseCsv(csvText, delimiter);
-  } catch (e) {
-    throw new UsageError(e.message);
-  }
-  if (parsed.records.length === 0) throw new UsageError("CSV has no data rows");
+  if (!table || !Array.isArray(table.records)) throw new UsageError("No table was parsed from the input file");
+  const parsed = table;
+  if (parsed.records.length === 0) throw new UsageError("The file has no data rows");
 
   const fields = [...fieldNames];
   const fieldSet = new Set(fields);
   const skip = new Set(skipColumns || []);
-  const special = new Set(["filename"]);
+  const special = new Set(["filename", "status"]);
   const unknown = parsed.headers.filter((h) => !fieldSet.has(h) && !special.has(h) && !skip.has(h));
   if (unknown.length) {
     errors.push(
@@ -52,9 +49,27 @@ export function planBatch({ csvText, fieldNames, autoName, filenameField, skipCo
   }
   if (errors.length) throw new UsageError(errors);
 
+  const pending = [];
+  const skippedRows = [];
+  if (skipDone && parsed.headers.includes("status")) {
+    for (const record of parsed.records) {
+      const status = (record.values.status ?? "").trim().toLowerCase();
+      if (status === "done") {
+        skippedRows.push({
+          rowNumber: record.rowNumber,
+          invoiceNumber: record.values[filenameField] ?? "",
+        });
+        continue;
+      }
+      pending.push(record);
+    }
+  } else {
+    pending.push(...parsed.records);
+  }
+
   const jobs = [];
   const byName = new Map();
-  for (const record of parsed.records) {
+  for (const record of pending) {
     const inputs = {};
     for (const name of fields) {
       const raw = record.values[name] ?? "";
@@ -82,5 +97,5 @@ export function planBatch({ csvText, fieldNames, autoName, filenameField, skipCo
     jobs.push({ rowNumber: record.rowNumber, filename, inputs });
   }
   if (errors.length) throw new UsageError(errors);
-  return { delimiter: parsed.delimiter, jobs };
+  return { jobs, skippedRows };
 }

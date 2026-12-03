@@ -58,11 +58,33 @@ node bin/pdfme-batch.js fields
 
 A line-item invoice can use columns such as `invoice_number`, `invoice_date`, `client_name`, `client_address`, `item_1`, `item_1_description`, `item_1_period`, `item_1_price`, `item_1_total` (and `item_2` …), and `amount_due`. The Item cell can be two lines (`3\nStunden`). The address cell can be several lines separated by `\n`. The tool does not add those line breaks for you, and it does not calculate totals.
 
+## One master file
+
+Keep every invoice in a single file and mark what has been created. Markdown tables and CSV both work; the file extension decides (`invoices.md` or `invoices.csv`).
+
+```markdown
+| invoice_number | invoice_date | client_name | client_address | item_1 | ... | amount_due | status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RE-2026-09-07-acme | 05 November, 2026 | Acme GmbH | Musterstraße 9<br>12345 Berlin,<br>Deutschland | 57<br>Stunden | ... | €3450 | done |
+| RE-2026-10-05-acme | 05 November, 2026 | Acme GmbH | ... | ... | ... | €3400 | |
+```
+
+In markdown, `<br>` is a line break and `\|` is a literal pipe. The first table in the file is used; prose around it is ignored. A `status` column is always allowed and never treated as a template field.
+
+Run with `--skip-done` to create only the rows that are not marked done, then mark them done:
+
+```bash
+node bin/pdfme-batch.js batch invoices.md --skip-done --dry-run
+node bin/pdfme-batch.js batch invoices.md --skip-done
+```
+
+This makes re-running the same master file safe: finished rows are skipped, and a row whose PDF already exists is still refused unless you pass `--force`.
+
 CSV rules:
 
-- A column that is not a template field is an error. That is deliberate: a misspelled header must not silently produce a half-blank invoice. Ignore notes with `--skip-columns notes`.
+- A column that is not a template field is an error. That is deliberate: a misspelled header must not silently produce a half-blank invoice. Ignore notes with `--skip-columns notes` (a `status` column is always allowed).
 - An empty cell blanks that field. It does not keep sample text stored in the template.
-- A literal `\n` in a cell becomes a line break. A real newline inside quotes does too.
+- A literal `\n` in a CSV cell, or `<br>` in a markdown cell, becomes a line break. A real newline inside quotes does too.
 - Comma and semicolon delimiters are both accepted (semicolon is sniffed, which is what Excel uses in many European locales). Amounts like `€50,00` are copied unchanged.
 - Save the CSV as UTF-8.
 
