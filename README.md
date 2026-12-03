@@ -88,6 +88,19 @@ CSV rules:
 - Comma and semicolon delimiters are both accepted (semicolon is sniffed, which is what Excel uses in many European locales). Amounts like `€50,00` are copied unchanged.
 - Save the CSV as UTF-8.
 
+## Hidden text under the covers
+
+The overlay technique keeps the original PDF underneath, so old values stay in the file's text layer even though the white covers hide them on screen: copying text out of a generated PDF can show an old date glued to the new one.
+
+`strip-base` deletes the text that lies under the template's readOnly rectangles and writes a cleaned base PDF:
+
+```bash
+node bin/pdfme-batch.js strip-base base.clean.pdf
+node bin/pdfme-batch.js strip-base base.clean.pdf --template my.template.json --base-pdf my-original.pdf
+```
+
+It prints every removed run, refuses an already clean base, and leaves static text (headings, bank details) selectable. Point `base_pdf` in `config.json` at the cleaned file.
+
 ## Other commands
 
 ```bash

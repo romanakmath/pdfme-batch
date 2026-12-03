@@ -8,6 +8,7 @@ import { parseCsv } from "./csv.js";
 import { parseMarkdownTable } from "./table.js";
 import { loadFonts, readBasePdf, renderPdf } from "./render.js";
 import { dataFields } from "./template.js";
+import { readOnlyCovers, stripCoveredText } from "./strip.js";
 import { filenameFromInvoiceNumber } from "./names.js";
 import { unescapeNewlines } from "./csv.js";
 
@@ -23,6 +24,7 @@ Usage
   pdfme-batch batch invoices.md [options]
   pdfme-batch create --set invoice_number=RE-2026-01-15-acme [options]
   pdfme-batch fields [options]
+  pdfme-batch strip-base base.clean.pdf [options]
 
 Options
   --config <file>         default: ./config.json, then the project's config.json
@@ -40,6 +42,15 @@ Options
   --force                 overwrite an existing PDF with the same name
   --dry-run               show the file names and write nothing
   --help
+
+strip-base
+  pdfme-batch strip-base base.clean.pdf [--template t.json] [--base-pdf b.pdf]
+
+  The overlay design keeps the original PDF underneath, so old values stay in
+  the file's text layer even though white covers hide them on screen. This
+  command deletes the text that lies under the template's readOnly rectangles
+  and writes a cleaned copy of the base PDF. Point config.json's base_pdf at
+  the cleaned file. Static text (bank details, headings) stays selectable.
 
 Automatic names
   With --auto-name, invoice number RE-2026-01-15-acme is written as
@@ -166,8 +177,8 @@ async function main(argv = process.argv.slice(2)) {
     return;
   }
   const command = positionals[0];
-  if (!["batch", "create", "fields"].includes(command)) {
-    throw new UsageError(`Unknown command "${command}". Expected batch, create, or fields.`);
+  if (!["batch", "create", "fields", "strip-base"].includes(command)) {
+    throw new UsageError(`Unknown command "${command}". Expected batch, create, fields, or strip-base.`);
   }
 
   const cwd = process.cwd();
@@ -182,6 +193,27 @@ async function main(argv = process.argv.slice(2)) {
   if (command === "fields") {
     if (fields.length === 0) console.log("(template has no data fields)");
     else console.log(fields.join("\n"));
+    return;
+  }
+
+  if (command === "strip-base") {
+    const outPath = positionals[1];
+    if (!outPath) throw new UsageError("strip-base needs an output path: pdfme-batch strip-base base.clean.pdf");
+    const absOut = path.resolve(cwd, outPath);
+    if (fs.existsSync(absOut) && !values.force) {
+      throw new UsageError(`${absOut} already exists. Pass --force to overwrite.`);
+    }
+    const covers = readOnlyCovers(template);
+    if (covers.length === 0) {
+      throw new UsageError("The template has no readOnly rectangles, so there is nothing to strip against.");
+    }
+    const source = values["base-pdf"] ? path.resolve(cwd, values["base-pdf"]) : config.base_pdf;
+    const result = stripCoveredText(readBasePdf(source), covers);
+    fs.writeFileSync(absOut, result.bytes);
+    for (const r of result.removed) {
+      console.log(`removed ${JSON.stringify(r.text)} (page ${r.page}, x ${r.xPt}, y ${r.yPtTop} from the top)`);
+    }
+    console.log(`stripped ${result.removed.length} hidden text run${result.removed.length === 1 ? "" : "s"}; wrote ${absOut}`);
     return;
   }
 
