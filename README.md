@@ -88,6 +88,17 @@ CSV rules:
 - Comma and semicolon delimiters are both accepted (semicolon is sniffed, which is what Excel uses in many European locales). Amounts like `€50,00` are copied unchanged.
 - Save the CSV as UTF-8.
 
+## Baseline alignment
+
+`pdfme` top-aligns a field to the font's ascent, not to the glyph top. A field whose `position.y` was copied from the old glyph top therefore prints a few points below the label beside it. `align` moves each field so the baseline pdfme draws is the baseline of the design text under that field:
+
+```bash
+node bin/pdfme-batch.js align --base-pdf original.pdf
+node bin/pdfme-batch.js align --base-pdf original.pdf --force
+```
+
+The first command only prints the moves. `--force` writes the template from config back in place. Use the original design PDF, not a base that `strip-base` has already cleaned.
+
 ## Hidden text under the covers
 
 The overlay technique keeps the original PDF underneath, so old values stay in the file's text layer even though the white covers hide them on screen: copying text out of a generated PDF can show an old date glued to the new one.

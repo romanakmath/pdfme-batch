@@ -9,6 +9,8 @@ import { parseMarkdownTable } from "./table.js";
 import { loadFonts, readBasePdf, renderPdf } from "./render.js";
 import { dataFields } from "./template.js";
 import { readOnlyCovers, stripCoveredText } from "./strip.js";
+import { alignTemplate } from "./align.js";
+import { create as createFont } from "fontkit";
 import { filenameFromInvoiceNumber } from "./names.js";
 import { unescapeNewlines } from "./csv.js";
 
@@ -25,6 +27,7 @@ Usage
   pdfme-batch create --set invoice_number=RE-2026-01-15-acme [options]
   pdfme-batch fields [options]
   pdfme-batch strip-base base.clean.pdf [options]
+  pdfme-batch align [options]
 
 Options
   --config <file>         default: ./config.json, then the project's config.json
@@ -51,6 +54,13 @@ strip-base
   command deletes the text that lies under the template's readOnly rectangles
   and writes a cleaned copy of the base PDF. Point config.json's base_pdf at
   the cleaned file. Static text (bank details, headings) stays selectable.
+
+align
+  pdfme-batch align --base-pdf original.pdf [--out template.json] [--force]
+
+  Moves each text field so the baseline pdfme draws is the baseline of the
+  design text under that field. Without --out it only prints the moves.
+  --force with no --out writes the template from config back in place.
 
 Automatic names
   With --auto-name, invoice number RE-2026-01-15-acme is written as
@@ -177,8 +187,8 @@ async function main(argv = process.argv.slice(2)) {
     return;
   }
   const command = positionals[0];
-  if (!["batch", "create", "fields", "strip-base"].includes(command)) {
-    throw new UsageError(`Unknown command "${command}". Expected batch, create, fields, or strip-base.`);
+  if (!["batch", "create", "fields", "strip-base", "align"].includes(command)) {
+    throw new UsageError(`Unknown command "${command}". Expected batch, create, fields, strip-base, or align.`);
   }
 
   const cwd = process.cwd();
@@ -214,6 +224,38 @@ async function main(argv = process.argv.slice(2)) {
       console.log(`removed ${JSON.stringify(r.text)} (page ${r.page}, x ${r.xPt}, y ${r.yPtTop} from the top)`);
     }
     console.log(`stripped ${result.removed.length} hidden text run${result.removed.length === 1 ? "" : "s"}; wrote ${absOut}`);
+    return;
+  }
+
+  if (command === "align") {
+    const source = values["base-pdf"] ? path.resolve(cwd, values["base-pdf"]) : config.base_pdf;
+    if (!source) throw new UsageError("align needs the original design PDF: --base-pdf original.pdf");
+    const fontsByName = {};
+    for (const name of fontsUsedBy(template)) {
+      const file = config.fonts?.[name];
+      if (!file) throw new UsageError(`Template uses font "${name}" but config.json has no matching fonts entry.`);
+      fontsByName[name] = createFont(fs.readFileSync(file));
+    }
+    const { template: aligned, changes } = alignTemplate({ template, basePdf: readBasePdf(source), fontsByName });
+    if (changes.length === 0) {
+      console.log("fields already sit on the design baselines");
+      return;
+    }
+    for (const change of changes) {
+      const base = change.baseline == null ? "" : `, ${change.baseline.toFixed(1)} pt from the top`;
+      console.log(`${change.name}: y ${change.from.toFixed(3)} -> ${change.to.toFixed(3)} mm (${change.reason}${base})`);
+    }
+    const outPath = values.out ? path.resolve(cwd, values.out) : null;
+    if (!outPath && !values.force) {
+      console.log("dry-run: template not written. Pass --out, or --force to update the template in place.");
+      return;
+    }
+    const dest = outPath || templatePath;
+    if (dest === templatePath && !values.force) {
+      throw new UsageError(`Refusing to overwrite ${templatePath}. Pass --force, or --out to write a copy.`);
+    }
+    fs.writeFileSync(dest, `${JSON.stringify(aligned, null, 2)}\n`);
+    console.log(`wrote ${dest}`);
     return;
   }
 

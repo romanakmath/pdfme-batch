@@ -360,6 +360,44 @@ function findTextBlocks(content, fonts) {
 
 /* ---------- public API ---------- */
 
+/** Every text run in the PDF: origin in page points, baseline measured from the top. */
+export function listTextRuns(basePdf) {
+  const raw = Buffer.from(basePdf);
+  const rawStr = raw.toString("latin1");
+  if (rawStr.includes("/ObjStm")) {
+    throw new Error("This PDF stores objects in object streams, which this tool cannot read yet");
+  }
+  const objects = parseObjects(rawStr);
+  const pages = pageFontMaps(rawStr, raw, objects);
+  const runs = [];
+  for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+    const page = pages[pageIndex];
+    if (!page.height) continue;
+    for (const contentNum of page.contents) {
+      if (!objects.has(contentNum) || !objects.get(contentNum).hasStream) continue;
+      let content;
+      try {
+        content = inflateStream(raw, objects, contentNum);
+      } catch {
+        continue;
+      }
+      if (!content.includes("BT")) continue;
+      for (const block of findTextBlocks(content, page.fonts)) {
+        for (const run of block.runs) {
+          runs.push({
+            page: pageIndex + 1,
+            xPt: run.x,
+            baselineFromTopPt: page.height - run.y,
+            text: run.text,
+          });
+        }
+      }
+    }
+  }
+  return runs;
+}
+
+
 /** readOnly rectangles from a pdfme template, in pdfme mm coordinates. */
 export function readOnlyCovers(template) {
   const covers = [];
